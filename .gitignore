@@ -28,6 +28,7 @@ __pycache__/
 /*.wav
 /flutter/
 /.cache/
+_downloads
 
 # --- local dev environment / editor tooling (not for the repo) ---
 /venv/

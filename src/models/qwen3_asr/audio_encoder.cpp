@@ -318,28 +318,36 @@ std::shared_ptr<const Qwen3ASRAudioEncoderWeights> load_weights(
     return weights;
 }
 
-modules::TransformerEncoderBlockWeights bind_layer(const AudioLayerWeights & weights) {
-    modules::TransformerEncoderBlockWeights block;
-    block.norm1 = {weights.self_attn_norm_weight, weights.self_attn_norm_bias};
-    block.self_attention.q_weight = weights.q_proj_weight;
-    block.self_attention.q_bias = weights.q_proj_bias;
-    block.self_attention.k_weight = weights.k_proj_weight;
-    block.self_attention.k_bias = weights.k_proj_bias;
-    block.self_attention.v_weight = weights.v_proj_weight;
-    block.self_attention.v_bias = weights.v_proj_bias;
-    block.self_attention.qkv_weight = std::nullopt;
-    block.self_attention.qkv_bias = std::nullopt;
-    block.self_attention.out_weight = weights.out_proj_weight;
-    block.self_attention.out_bias = weights.out_proj_bias;
-    block.layer_scale1 = std::nullopt;
-    block.norm2 = {weights.final_norm_weight, weights.final_norm_bias};
-    block.feed_forward.fc1_weight = weights.fc1_weight;
-    block.feed_forward.fc1_bias = weights.fc1_bias;
-    block.feed_forward.fc2_weight = weights.fc2_weight;
-    block.feed_forward.fc2_bias = weights.fc2_bias;
-    block.layer_scale2 = std::nullopt;
-    return block;
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma optimize("", off)
+#endif
+modules::TransformerEncoderBlockWeights bind_layer(const AudioLayerWeights & w) {
+    modules::TransformerEncoderBlockWeights b{};
+    b.norm1 = {w.self_attn_norm_weight, w.self_attn_norm_bias};
+    auto & sa = b.self_attention;
+    sa.q_weight = w.q_proj_weight;
+    sa.q_bias = w.q_proj_bias;
+    sa.k_weight = w.k_proj_weight;
+    sa.k_bias = w.k_proj_bias;
+    sa.v_weight = w.v_proj_weight;
+    sa.v_bias = w.v_proj_bias;
+    sa.qkv_weight = std::nullopt;
+    sa.qkv_bias = std::nullopt;
+    sa.out_weight = w.out_proj_weight;
+    sa.out_bias = w.out_proj_bias;
+    b.layer_scale1 = std::nullopt;
+    b.norm2 = {w.final_norm_weight, w.final_norm_bias};
+    auto & ff = b.feed_forward;
+    ff.fc1_weight = w.fc1_weight;
+    ff.fc1_bias = w.fc1_bias;
+    ff.fc2_weight = w.fc2_weight;
+    ff.fc2_bias = w.fc2_bias;
+    b.layer_scale2 = std::nullopt;
+    return b;
 }
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma optimize("", on)
+#endif
 
 class Qwen3ASRAudioEncoderGraph {
 public:

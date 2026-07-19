@@ -214,22 +214,30 @@ def _find_bundle_root():
 BUNDLE_ROOT = _find_bundle_root()
 
 def _detect_backend():
-    """Which bundle build (gpu/ or cpu/) to launch. AUDIOCPP_BACKEND=gpu|cuda|cpu
+    """Which bundle build (gpu/ or cpu/) to launch. AUDIOCPP_BACKEND=gpu|cuda|vulkan|cpu
     wins; otherwise auto-detect: gpu when an NVIDIA driver AND the gpu server
-    build are both present, else cpu (the server runs fine on the cpu backend,
-    just slower and with lower model coverage)."""
+    build are both present, vulkan when a Vulkan runtime is present, else cpu."""
     env = os.environ.get("AUDIOCPP_BACKEND", "").strip().lower()
     if env in ("gpu", "cuda"):
         return "gpu"
+    if env == "vulkan":
+        return "vulkan"
+    if env == "cpu":
+        return "cpu"
     if env:
         return env
     if os.name == "nt":
         has_nvidia = os.path.isfile(os.path.join(
             os.environ.get("SystemRoot", r"C:\Windows"), "System32", "nvcuda.dll"))
+        has_vulkan = os.path.isfile(os.path.join(
+            os.environ.get("SystemRoot", r"C:\Windows"), "System32", "vulkan-1.dll"))
     else:
         has_nvidia = shutil.which("nvidia-smi") is not None
+        has_vulkan = shutil.which("vulkaninfo") is not None
     if has_nvidia and os.path.isfile(os.path.join(BUNDLE_ROOT, "gpu", "audiocpp_server.exe")):
         return "gpu"
+    if has_vulkan and os.path.isfile(os.path.join(BUNDLE_ROOT, "cpu", "audiocpp_server.exe")):
+        return "vulkan"
     if os.path.isfile(os.path.join(BUNDLE_ROOT, "cpu", "audiocpp_server.exe")):
         return "cpu"
     return "gpu"
@@ -239,8 +247,15 @@ BACKEND = _detect_backend()
 # The server's own backend name: bin dirs are gpu/ vs cpu/, but the server takes
 # cuda|cpu|vulkan|metal, and its config default is "cuda" — which a CPU-only
 # build rejects at startup, so the temp config must always spell it out.
-SERVER_BACKEND = "cuda" if BACKEND == "gpu" else BACKEND
-SERVER_EXE = os.path.join(BUNDLE_ROOT, BACKEND, "audiocpp_server.exe")
+# Vulkan uses the same exe as cpu/ but needs the "vulkan" server flag.
+if BACKEND == "gpu":
+    SERVER_BACKEND = "cuda"
+elif BACKEND == "vulkan":
+    SERVER_BACKEND = "vulkan"
+else:
+    SERVER_BACKEND = BACKEND
+_DIR = "gpu" if BACKEND == "gpu" else "cpu"
+SERVER_EXE = os.path.join(BUNDLE_ROOT, _DIR, "audiocpp_server.exe")
 LOG_PATH = os.path.join(LOG_DIR, "audiocpp_server_webui.log")
 LOAD_TIMEOUT = int(os.environ.get("AUDIOCPP_LOAD_TIMEOUT", "300"))
 GGUF_TYPES = ("orig", "f16", "bf16", "q8_0", "q2_k", "q3_k", "q4_k", "q5_k", "q6_k")
@@ -346,8 +361,8 @@ LOCAL_VRAM_GB = _detect_vram_gb()
 
 def _vram_shortfall(entry):
     """条目估算显存超过本机显存时返回 (需要GB, 本机GB)，否则 None。"""
-    if BACKEND == "cpu":
-        return None  # CPU 后端跑在系统内存里，显存对照不适用
+    if BACKEND in ("cpu", "vulkan"):
+        return None  # CPU/Vulkan backends use system memory, VRAM check doesn't apply
     need = entry.get("min_vram_gb")
     if need and LOCAL_VRAM_GB and float(need) > LOCAL_VRAM_GB:
         return float(need), LOCAL_VRAM_GB
@@ -1282,8 +1297,8 @@ HOST = CATALOG.get("host", "127.0.0.1")
 PORT = int(CATALOG.get("port", 8080))
 DEVICE = int(CATALOG.get("device", 0))
 THREADS = int(os.environ.get("AUDIOCPP_THREADS") or CATALOG.get("threads", 1))
-if BACKEND == "cpu" and THREADS <= 1:
-    # catalog 里的 threads=1 是按 CUDA 调的（GPU 路径不吃这个值）；CPU 后端的
+if BACKEND in ("cpu", "vulkan") and THREADS <= 1:
+    # catalog 里的 threads=1 是按 CUDA 调的（GPU 路径不吃这个值）；CPU/Vulkan 后端的
     # ggml 计算线程数就是它，单线程没法用 —— 默认全核减一，留一个核给 UI/系统。
     THREADS = max(1, (os.cpu_count() or 4) - 1)
 

@@ -4,10 +4,10 @@ chcp 65001 >nul
 cd /d "%~dp0"
 call "%~dp0_env.bat"
 
-REM _env.bat auto-detected BACKEND (cuda|cpu) from the NVIDIA driver + bundled exes;
+REM _env.bat auto-detected BACKEND (cuda|vulkan|cpu) from hardware + bundled exes;
 REM hand it to webui.py unless the user already chose via AUDIOCPP_BACKEND.
 if not defined AUDIOCPP_BACKEND (
-  if /I "%BACKEND%"=="cuda" ( set "AUDIOCPP_BACKEND=gpu" ) else ( set "AUDIOCPP_BACKEND=cpu" )
+  if /I "%BACKEND%"=="cuda" ( set "AUDIOCPP_BACKEND=gpu" ) else if /I "%BACKEND%"=="vulkan" ( set "AUDIOCPP_BACKEND=vulkan" ) else ( set "AUDIOCPP_BACKEND=cpu" )
 )
 
 REM Python (with gradio/requests/torch/safetensors/...) is located by _env.bat (PY).

@@ -28,25 +28,37 @@ set "HAS_CUDA="
 if exist "%SystemRoot%\System32\nvcuda.dll" set "HAS_CUDA=1"
 if not defined HAS_CUDA ( where nvidia-smi >nul 2>nul && set "HAS_CUDA=1" )
 
-REM --- backend: AUDIOCPP_BACKEND overrides; else CUDA only when hardware and exe exist ---
+REM --- Vulkan present? check for vulkan-1.dll or VULKAN_SDK ---
+set "HAS_VULKAN="
+if exist "%SystemRoot%\System32\vulkan-1.dll" set "HAS_VULKAN=1"
+if defined VULKAN_SDK set "HAS_VULKAN=1"
+
+REM --- backend: AUDIOCPP_BACKEND overrides; else CUDA/Vulkan auto-detect ---
 set "BACKEND="
-if /I "%AUDIOCPP_BACKEND%"=="gpu"  set "BACKEND=cuda"
-if /I "%AUDIOCPP_BACKEND%"=="cuda" set "BACKEND=cuda"
-if /I "%AUDIOCPP_BACKEND%"=="cpu"  set "BACKEND=cpu"
+if /I "%AUDIOCPP_BACKEND%"=="gpu"    set "BACKEND=cuda"
+if /I "%AUDIOCPP_BACKEND%"=="cuda"   set "BACKEND=cuda"
+if /I "%AUDIOCPP_BACKEND%"=="vulkan" set "BACKEND=vulkan"
+if /I "%AUDIOCPP_BACKEND%"=="cpu"    set "BACKEND=cpu"
 if not defined BACKEND (
   if defined HAS_CUDA (
     if exist "%BUILD_CUDA_CLI%" set "BACKEND=cuda"
     if not exist "%BUILD_CUDA_CLI%" if exist "%BUNDLE%\gpu\audiocpp_cli.exe" set "BACKEND=cuda"
-    if not defined BACKEND set "BACKEND=cpu"
-  ) else (
-    set "BACKEND=cpu"
   )
+  if not defined BACKEND if defined HAS_VULKAN (
+    if exist "%BUILD_CPU_CLI%" set "BACKEND=vulkan"
+    if not exist "%BUILD_CPU_CLI%" if exist "%BUNDLE%\cpu\audiocpp_cli.exe" set "BACKEND=vulkan"
+  )
+  if not defined BACKEND set "BACKEND=cpu"
 )
 
 REM --- executable lookup: build first, bundled gpu/cpu second ---
+REM Vulkan uses the same exe as cpu (compiled with Vulkan support); server flag distinguishes them.
 if /I "%BACKEND%"=="cuda" (
   if exist "%BUILD_CUDA_CLI%" ( set "CLI_EXE=%BUILD_CUDA_CLI%" ) else ( set "CLI_EXE=%BUNDLE%\gpu\audiocpp_cli.exe" )
   if exist "%BUILD_CUDA_SERVER%" ( set "SERVER_EXE=%BUILD_CUDA_SERVER%" ) else ( set "SERVER_EXE=%BUNDLE%\gpu\audiocpp_server.exe" )
+) else if /I "%BACKEND%"=="vulkan" (
+  if exist "%BUILD_CPU_CLI%" ( set "CLI_EXE=%BUILD_CPU_CLI%" ) else if exist "%BUNDLE%\cpu\audiocpp_cli.exe" ( set "CLI_EXE=%BUNDLE%\cpu\audiocpp_cli.exe" )
+  if exist "%BUILD_CPU_SERVER%" ( set "SERVER_EXE=%BUILD_CPU_SERVER%" ) else if exist "%BUNDLE%\cpu\audiocpp_server.exe" ( set "SERVER_EXE=%BUNDLE%\cpu\audiocpp_server.exe" )
 ) else (
   if exist "%BUILD_CPU_CLI%" ( set "CLI_EXE=%BUILD_CPU_CLI%" ) else if exist "%BUNDLE%\cpu\audiocpp_cli.exe" ( set "CLI_EXE=%BUNDLE%\cpu\audiocpp_cli.exe" ) else ( set "CLI_EXE=%BUNDLE%\gpu\audiocpp_cli.exe" )
   if exist "%BUILD_CPU_SERVER%" ( set "SERVER_EXE=%BUILD_CPU_SERVER%" ) else if exist "%BUNDLE%\cpu\audiocpp_server.exe" ( set "SERVER_EXE=%BUNDLE%\cpu\audiocpp_server.exe" ) else ( set "SERVER_EXE=%BUNDLE%\gpu\audiocpp_server.exe" )

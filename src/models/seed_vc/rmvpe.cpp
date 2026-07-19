@@ -29,6 +29,8 @@ constexpr int64_t kRmvpeMelBins = 128;
 constexpr int64_t kRmvpeFeatureDim = 384;
 constexpr int64_t kRmvpeHiddenDim = 256;
 constexpr int64_t kRmvpeClasses = 360;
+constexpr int64_t kRmvpeSampleRate = 16000;
+constexpr int64_t kRmvpeNfft = 1024;
 constexpr int64_t kRmvpeFeatureActiveFrames = 4096;
 constexpr int64_t kRmvpeFeatureOverlapFrames = 2048;
 constexpr int64_t kRmvpeFeatureGraphFrames = kRmvpeFeatureActiveFrames + 2 * kRmvpeFeatureOverlapFrames;
@@ -365,13 +367,11 @@ TensorValue build_rmvpe_head_graph(
 std::vector<float> compute_rmvpe_log_mel(
     const std::vector<float> & waveform_16k,
     size_t threads) {
-    constexpr int64_t kSampleRate = 16000;
-    constexpr int64_t kNfft = 1024;
     constexpr int64_t kHop = 160;
     const engine::audio::STFTConfig stft_config{
-        kNfft,
+        kRmvpeNfft,
         kHop,
-        kNfft,
+        kRmvpeNfft,
         true,
         engine::audio::STFTPadMode::Reflect,
         engine::audio::STFTFamily::Kokoro,
@@ -387,7 +387,7 @@ std::vector<float> compute_rmvpe_log_mel(
     const int64_t freq_bins = magnitude.shape[1];
     const int64_t frames = magnitude.shape[2];
     static const RmvpeMelFilterbank mel_filter = [] {
-        constexpr int64_t freq_bins = kNfft / 2 + 1;
+        constexpr int64_t freq_bins = kRmvpeNfft / 2 + 1;
         std::vector<double> mel_points(static_cast<size_t>(kRmvpeMelBins + 2), 0.0);
         const auto hz_to_mel = [](double hz) {
             return 2595.0 * std::log10(1.0 + hz / 700.0);
@@ -416,7 +416,7 @@ std::vector<float> compute_rmvpe_log_mel(
             const double lower_width = std::max(center - left, 1.0e-12);
             const double upper_width = std::max(right - center, 1.0e-12);
             for (int64_t freq = 0; freq < freq_bins; ++freq) {
-                const double hz = static_cast<double>(kSampleRate) * 0.5 *
+                const double hz = static_cast<double>(kRmvpeSampleRate) * 0.5 *
                     static_cast<double>(freq) / static_cast<double>(freq_bins - 1);
                 const double lower = (hz - left) / lower_width;
                 const double upper = (right - hz) / upper_width;
